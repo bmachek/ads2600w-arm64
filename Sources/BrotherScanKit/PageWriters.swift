@@ -31,6 +31,24 @@ public enum PageWriters {
         case .png: return ImageFileWriter(base: url, type: .png, ext: "png", overwrite: overwrite)
         }
     }
+
+    /// Writes one page to exactly `url`. The file must not exist yet.
+    public static func writeSinglePage(_ page: ScannedPage, format: OutputFormat, url: URL) throws {
+        if FileManager.default.fileExists(atPath: url.path) { throw ScannerError.outputExists(url.path) }
+        switch format {
+        case .pdf, .tiff:
+            let writer = try make(format: format, url: url)
+            do {
+                try writer.add(page)
+                _ = try writer.finish()
+            } catch {
+                writer.discard()
+                throw error
+            }
+        case .jpeg: try ImageFileWriter.write(page, to: url, type: .jpeg)
+        case .png: try ImageFileWriter.write(page, to: url, type: .png)
+        }
+    }
 }
 
 /// Multi page output grows in a hidden file next to the target and only replaces the target when finished.
@@ -303,26 +321,30 @@ final class ImageFileWriter: PageWriter {
         if !overwrite, FileManager.default.fileExists(atPath: url.path) {
             throw ScannerError.outputExists(url.path)
         }
+        try Self.write(page, to: url, type: type)
+        files.append(url)
+    }
+
+    static func write(_ page: ScannedPage, to url: URL, type: UTType) throws {
         if case .jpeg(let data) = page.content, type == .jpeg {
             try data.write(to: url)  // no recompression
-        } else {
-            guard let image = PageImage.cgImage(of: page) else {
-                throw ScannerError.protocolViolation("Bild konnte nicht dekodiert werden")
-            }
-            guard let dest = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else {
-                throw ScannerError.unsupported("Kann \(url.path) nicht schreiben")
-            }
-            let props: [CFString: Any] = [
-                kCGImagePropertyDPIWidth: page.resolution,
-                kCGImagePropertyDPIHeight: page.resolution,
-                kCGImageDestinationLossyCompressionQuality: 0.92,
-            ]
-            CGImageDestinationAddImage(dest, image, props as CFDictionary)
-            guard CGImageDestinationFinalize(dest) else {
-                throw ScannerError.unsupported("Kann \(url.path) nicht schreiben")
-            }
+            return
         }
-        files.append(url)
+        guard let image = PageImage.cgImage(of: page) else {
+            throw ScannerError.protocolViolation("Bild konnte nicht dekodiert werden")
+        }
+        guard let dest = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else {
+            throw ScannerError.unsupported("Kann \(url.path) nicht schreiben")
+        }
+        let props: [CFString: Any] = [
+            kCGImagePropertyDPIWidth: page.resolution,
+            kCGImagePropertyDPIHeight: page.resolution,
+            kCGImageDestinationLossyCompressionQuality: 0.92,
+        ]
+        CGImageDestinationAddImage(dest, image, props as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else {
+            throw ScannerError.unsupported("Kann \(url.path) nicht schreiben")
+        }
     }
 
     func finish() throws -> [URL] { files }

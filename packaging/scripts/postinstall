@@ -1,0 +1,4 @@
+#!/bin/sh
+# icdd reads the device modules when it starts and is launched again on demand.
+/usr/bin/killall icdd 2>/dev/null
+exit 0

@@ -32,16 +32,35 @@ Noch nicht geprüft oder nicht fertig:
 - Doppeleinzugserkennung: nie ausgelöst, Fehlercode unbekannt
 - Langpapier und Formate schmaler als A4: Das Zentrieren ist noch nicht am Gerät bestätigt
 - Scan-Tasten am Gerät: nicht implementiert
-- **ICA-Modul (`Sources/BrotherICA`, `Sources/CBrotherICA`): nur ein protokollierender Prototyp, der kompiliert,
-  aber noch nie gestartet wurde und nicht scannen kann. Der Scanner erscheint damit noch nicht in „Digitale Bilder".**
+- **ICA-Modul: gebaut, aber noch nie von macOS geladen, siehe unten.**
 
-## Nächster Schritt: ICA-Modul
+## ICA-Modul („Digitale Bilder", Vorschau)
 
-1. App-Bundle mit `DeviceInfo.plist` und `DeviceMatchingInfo.plist` (`usb` → `IOUSBDevice`, `idVendor` `0x04f9`,
-   `idProduct` `0x60a5`) bauen. Vorlage ist Brothers `Brother_ScannerDrivers_ICA_1_12_0.dmg`.
-2. Prüfen, ob `icdd` das Modul aus `~/Library/Image Capture/Devices` lädt. `/Library/Image Capture/Devices` braucht
-   `sudo`.
-3. `GetParameters` nach Brothers Struktur füllen: `device` mit `functionalUnits`, Einzug hat `type` 3, dazu
-   `ICAP_*`-Einträge im TWAIN-Stil. `Start` liest `userScanArea`, `document folder`, `document name` und
-   `progressNotificationWithData`.
-4. Wenn das nicht trägt, ist die Alternative ein lokaler eSCL-Dienst, den Apples `AirScanScanner` nutzen kann.
+```sh
+scripts/build-ica-pkg.sh
+sudo installer -pkg dist/BrotherICA-0.1.0.pkg -target /
+```
+
+Das Paket installiert `/Library/Image Capture/Devices/BrotherICA.app` und startet `icdd` neu. Aus
+`~/Library/Image Capture/Devices` lud `icdd` das Modul im Test nicht, es braucht also die Installation mit `sudo`.
+Das Modul ist ad hoc signiert und das Paket unsigniert, das reicht für diesen Mac. Für andere Macs nimmt das Skript
+Developer-ID-Zertifikate über `CODESIGN_IDENTITY` und `INSTALLER_IDENTITY` an.
+
+Entfernen:
+
+```sh
+sudo rm -rf "/Library/Image Capture/Devices/BrotherICA.app"
+sudo pkgutil --forget local.brscan.BrotherICA
+```
+
+Das Modul gilt nur für den ADS-2600W und bietet nur den Einzug an. Den USB-Zugriff belegt es nur während eines Scans,
+`brscan` bleibt also nutzbar. Protokoll: `~/Library/Logs/BrotherICA.log`.
+
+Noch nicht geprüft:
+- Laden durch `icdd` und Anzeige in „Digitale Bilder"
+- Parameter: Der Aufbau stammt aus Brothers Modul, nur per Unit-Test geprüft. Dass der Scanbereich in 1/200 Zoll kommt,
+  ist aus dessen Code abgeleitet
+- Scan über das Modul, Dateiausgabe und Bilddaten für den Client, Abbruch, Fehlermeldungen
+- Schreibzugriff des Moduls auf geschützte Ordner wie „Bilder" oder „Dokumente"
+
+Falls das Modul nicht trägt, ist die Alternative ein lokaler eSCL-Dienst, den Apples `AirScanScanner` nutzen kann.

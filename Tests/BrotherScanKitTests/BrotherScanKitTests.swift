@@ -442,3 +442,162 @@ final class WriterTests: XCTestCase {
         XCTAssertNotNil(CGImageSourceCreateWithURL(files[1] as CFURL, nil))
     }
 }
+
+final class ICAParametersTests: XCTestCase {
+    private func request(_ area: [String: Any]) -> ICAScanRequest {
+        ICAScanRequest(parameters: ["userScanArea": area])
+    }
+
+    func testDeviceOffersOnlyTheFeeder() throws {
+        let device = ICAParameters.device()
+        let units = try XCTUnwrap(device["functionalUnits"] as? [String: Any])
+        XCTAssertEqual(units["selectedFunctionalUnitType"] as? Int, 3)
+        XCTAssertEqual(units["availableFunctionalUnitTypes"] as? [Int], [3])
+        let width = try XCTUnwrap((device["ICAP_PHYSICALWIDTH"] as? [String: Any])?["value"] as? Double)
+        let height = try XCTUnwrap((device["ICAP_PHYSICALHEIGHT"] as? [String: Any])?["value"] as? Double)
+        XCTAssertEqual(width, 8.5, accuracy: 0.001)
+        XCTAssertEqual(height, 14, accuracy: 0.001)
+    }
+
+    func testDefaultsAreIndicesIntoTheValues() throws {
+        let device = ICAParameters.device()
+        let resolution = try XCTUnwrap(device["ICAP_XRESOLUTION"] as? [String: Any])
+        let values = try XCTUnwrap(resolution["value"] as? [Int])
+        XCTAssertEqual(values[try XCTUnwrap(resolution["current"] as? Int)], 300)
+        let depth = try XCTUnwrap(device["ICAP_BITDEPTH"] as? [String: Any])
+        XCTAssertEqual((depth["value"] as? [Int])?[try XCTUnwrap(depth["current"] as? Int)], 8)
+    }
+
+    /// Values as a client really sends them: inches with a fraction, wrapped settings.
+    func testRealRequestFromImageCaptureCore() {
+        let scan = request([
+            "width": 8.267716535433072, "height": 11.69291338582677,
+            "ICAP_UNITS": ["type": "TWON_ONEVALUE", "value": 0],
+            "ICAP_XRESOLUTION": ["type": "TWON_ONEVALUE", "value": 200],
+            "ICAP_PIXELTYPE": ["type": "TWON_ONEVALUE", "value": 2],
+            "CAP_DUPLEXENABLED": ["type": "TWON_ONEVALUE", "value": 0],
+            "progressNotificationNoData": 1,
+        ])
+        XCTAssertEqual(scan.options.paper, .a4)
+        XCTAssertEqual(scan.options.resolution, 200)
+        XCTAssertEqual(scan.options.mode, .color)
+        XCTAssertEqual(scan.options.duplex, .off)
+        XCTAssertTrue(scan.sendsProgress)
+        XCTAssertFalse(scan.sendsBands)
+    }
+
+    func testAreaInOtherUnitsBecomesNamedPaper() {
+        XCTAssertEqual(request(["width": 8.5, "height": 11]).options.paper, .letter)
+        XCTAssertEqual(request(["width": 21.0, "height": 29.7, "ICAP_UNITS": 1]).options.paper, .a4)
+        XCTAssertEqual(request(["width": 2480, "height": 3508, "ICAP_UNITS": 5, "ICAP_XRESOLUTION": 300]).options.paper, .a4)
+    }
+
+    func testOtherAreasAreClampedToTheFeeder() {
+        XCTAssertEqual(request(["width": 20.0, "height": 40.0]).options.paper,
+                       .custom(widthMM: PaperSize.maxWidthMM, heightMM: PaperSize.maxHeightMM))
+        XCTAssertEqual(request(["width": 1.0, "height": 1.0]).options.paper,
+                       .custom(widthMM: PaperSize.minWidthMM, heightMM: PaperSize.minHeightMM))
+    }
+
+    func testAreaInsideAnArray() {
+        let parameters: [String: Any] = ["userScanArea": [1, ["width": 8.27, "height": 11.69, "ICAP_PIXELTYPE": 1]]]
+        let options = ICAScanRequest(parameters: parameters).options
+        XCTAssertEqual(options.paper, .a4)
+        XCTAssertEqual(options.mode, .gray)
+    }
+
+    func testColorResolutionAndDuplex() throws {
+        let scan = request(["ICAP_PIXELTYPE": 2, "ICAP_XRESOLUTION": 310, "CAP_DUPLEXENABLED": 1])
+        XCTAssertEqual(scan.options.mode, .color)
+        XCTAssertEqual(scan.options.resolution, 300)
+        XCTAssertEqual(scan.options.duplex, .longEdge)
+        XCTAssertEqual(request(["ICAP_PIXELTYPE": 0]).options.mode, .blackWhite)
+        XCTAssertEqual(request([:]).options.duplex, .off)
+        try request(["ICAP_XRESOLUTION": 5000]).options.validate()
+    }
+
+    func testRotationFollowsTheSideOfTheSheet() {
+        let scan = request(["oddPageOrientation": 1, "evenPageOrientation": 3])
+        XCTAssertEqual(scan.rotation(isBack: false), 0)
+        XCTAssertEqual(scan.rotation(isBack: true), 180)
+    }
+
+    func testDocumentNamesAvoidExistingFiles() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let scan = request(["document folder": directory.path, "document name": "a/b", "document format": "public.jpeg",
+                            "document extension": "jpg"])
+        XCTAssertEqual(scan.format, .jpeg)
+        XCTAssertEqual(scan.documentURL(pageNumber: 1)?.lastPathComponent, "a_b.jpg")
+        XCTAssertEqual(scan.documentURL(pageNumber: 2)?.lastPathComponent, "a_b 2.jpg")
+        try Data().write(to: directory.appendingPathComponent("a_b 2.jpg"))
+        XCTAssertEqual(scan.documentURL(pageNumber: 2)?.lastPathComponent, "a_b 3.jpg")
+    }
+
+    func testUnknownFormatFallsBackToTiffAndNoFolderMeansNoFile() {
+        let scan = request(["document format": "com.apple.ica.raw", "document extension": "raw"])
+        XCTAssertEqual(scan.format, .tiff)
+        XCTAssertEqual(scan.fileExtension, "tiff")
+        XCTAssertNil(scan.documentURL(pageNumber: 1))
+    }
+}
+
+final class SinglePageTests: XCTestCase {
+    func testEveryFormatWritesExactlyTheRequestedFile() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let bitmap = Bitmap(width: 8, height: 8, bytesPerRow: 8, format: .gray8, pixels: [UInt8](repeating: 200, count: 64))
+        let page = ScannedPage(number: 1, isBack: false, resolution: 300, content: .bitmap(bitmap))
+        for (format, name) in [(OutputFormat.pdf, "a.pdf"), (.tiff, "a.tiff"), (.jpeg, "a.jpg"), (.png, "a.png")] {
+            let url = directory.appendingPathComponent(name)
+            try PageWriters.writeSinglePage(page, format: format, url: url)
+            XCTAssertGreaterThan(try Data(contentsOf: url).count, 0, name)
+            XCTAssertThrowsError(try PageWriters.writeSinglePage(page, format: format, url: url))
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted(),
+                       ["a.jpg", "a.pdf", "a.png", "a.tiff"])
+    }
+}
+
+final class FeederPeekTests: XCTestCase {
+    private final class Device: ScannerTransport {
+        var openStatus: UInt8
+        var feeder: UInt8
+        var requests: [UInt8] = []
+        var replies: [[UInt8]] = []
+
+        init(openStatus: UInt8, feeder: UInt8) {
+            self.openStatus = openStatus
+            self.feeder = feeder
+        }
+
+        func controlRequest(_ request: UInt8) throws -> [UInt8] {
+            requests.append(request)
+            return [5, 0x10, request, 2, request == 1 ? openStatus : 0]
+        }
+
+        func write(_ bytes: [UInt8]) throws { replies.append([feeder]) }
+        func read() throws -> [UInt8] { replies.isEmpty ? [] : replies.removeFirst() }
+        func close() {}
+    }
+
+    func testReadsTheFeederAndClosesItsSession() throws {
+        let device = Device(openStatus: 0, feeder: 0xC2)
+        XCTAssertEqual(try ScannerSession.peekDocumentState(transport: device), .empty)
+        XCTAssertEqual(device.requests, [1, 2])
+    }
+
+    func testLeavesASessionOfSomeoneElseAlone() throws {
+        let device = Device(openStatus: 0x80, feeder: 0x80)
+        XCTAssertNil(try ScannerSession.peekDocumentState(transport: device))
+        XCTAssertEqual(device.requests, [1], "Ein Close würde einen Scan am Gerät stören")
+    }
+
+    func testDeviceReportsTheFeederOnlyWhenKnown() throws {
+        XCTAssertNil(ICAParameters.device()["CAP_FEEDERLOADED"])
+        let device = ICAParameters.device(feederLoaded: false)
+        XCTAssertEqual((device["CAP_FEEDERLOADED"] as? [String: Any])?["value"] as? Bool, false)
+    }
+}

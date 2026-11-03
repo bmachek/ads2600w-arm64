@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>device info version</key>
+	<string>3.0</string>
+	<key>devices</key>
+	<dict>
+		<key>Brother ADS-2600W</key>
+		<dict>
+			<key>functionalUnitDescriptions</key>
+			<array>
+				<dict>
+					<key>type</key>
+					<integer>3</integer>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+</dict>
+</plist>

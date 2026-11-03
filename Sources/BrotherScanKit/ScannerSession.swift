@@ -13,6 +13,25 @@ public final class ScannerSession {
         try handshake()
     }
 
+    /// Reads the feeder state and leaves the device alone if someone else holds a session, which could be a scan
+    /// started at its panel. Returns nil in that case.
+    public static func peekDocumentState(transport: ScannerTransport) throws -> DocumentState? {
+        let reply = try transport.controlRequest(1)
+        guard reply.count >= 5, reply[1] == 0x10, reply[2] == 1, reply[3] == 2 else {
+            throw ScannerError.protocolViolation("Open-Antwort \(reply)")
+        }
+        guard reply[4] & 0x80 == 0 else { return nil }
+        let session = ScannerSession(openTransport: transport)
+        defer { session.close() }
+        try session.drainStaleReplies()
+        return try session.documentState()
+    }
+
+    private init(openTransport transport: ScannerTransport) {
+        self.transport = transport
+        open = true
+    }
+
     deinit { close() }
 
     private func handshake() throws {
