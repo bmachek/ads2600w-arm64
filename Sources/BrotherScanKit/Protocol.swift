@@ -186,13 +186,16 @@ public struct StreamParser {
     }
 }
 
-/// Human readable text for the error statuses of the device. 0xC2, 0xC3 and 0xC5 have been seen on the real
-/// device, other codes are not known yet.
+/// Human readable text for the error statuses of the device. 0xC2, 0xC3, 0xC5 and 0xEA have been seen on the real
+/// device, other codes are not known yet. Brother's driver maps 0xEA to TWCC_PAPERDOUBLEFEED
+/// (`CReadThread_v1::ConvertDeviceErrorToBSRSLT`, then `CSdkError::GetErrorInformation`).
 public func deviceStatusMessage(_ status: UInt8) -> String {
     switch status {
     case 0xC2, 0xEE: return "Kein Dokument im Einzug"
     case 0xC3: return "Papierstau. Bitte das Papier entfernen und neu einlegen."
     case 0xC5: return "Am Gerät steht eine Meldung an, zum Beispiel nach einem Papierstau. Bitte am Display bestätigen oder abbrechen."
+    case 0xEA: return "Doppeleinzug erkannt: Es wurden mehrere Blätter auf einmal eingezogen. Die Blätter prüfen "
+        + "(zusammenklebend, geheftet, Etiketten oder Haftnotizen) und den Rest neu einlegen."
     case 0xD0: return "Vom Gerät nicht unterstützt"
     default: return "Gerätefehler"
     }

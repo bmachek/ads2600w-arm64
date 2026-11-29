@@ -29,7 +29,7 @@ Nur per Unit-Test oder Rohdaten geprüft, noch kein vollständiger Lauf mit `brs
 Noch nicht geprüft oder nicht fertig:
 - `--auto-size`: Das Gerät schickte mit A4-Papier weder Größe noch Ecken. Der Test mit kleinerem Papier fehlt
 - `--deskew`: läuft fehlerfrei, die Korrekturwirkung ist nicht gemessen
-- Doppeleinzugserkennung: nie ausgelöst, Fehlercode unbekannt
+- Doppeleinzugserkennung: meldet `0xEA` (am Gerät gesehen, Bedeutung aus Brothers Fehlertabelle)
 - Langpapier und Formate schmaler als A4: Das Zentrieren ist noch nicht am Gerät bestätigt
 - Scan-Tasten am Gerät: nicht implementiert
 - **ICA-Modul: gebaut, aber noch nie von macOS geladen, siehe unten.**

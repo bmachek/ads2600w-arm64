@@ -10,8 +10,14 @@ void brica_log(const char *message) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Logs/BrotherICA.log"];
-        [[NSFileManager defaultManager] createFileAtPath:path contents:nil attributes:nil];
+        NSFileManager *fm = [NSFileManager defaultManager];
+        // Keep earlier runs, icdd restarts the module often. Start over only once the file gets large.
+        unsigned long long size = [[fm attributesOfItemAtPath:path error:nil] fileSize];
+        if (![fm fileExistsAtPath:path] || size > 4 * 1024 * 1024) {
+            [fm createFileAtPath:path contents:nil attributes:nil];
+        }
         log = [NSFileHandle fileHandleForWritingAtPath:path];
+        [log seekToEndOfFile];
     });
     NSString *line = [NSString stringWithFormat:@"%@ %@\n", [NSDate date], @(message)];
     [log writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];

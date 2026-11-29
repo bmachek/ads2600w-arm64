@@ -60,7 +60,7 @@ In dieser Reihenfolge, wie Brothers Treiber sie sendet:
 | `D=` | `SIN`, `DUP` | ✅ |
 | `S=` | `NORMAL_SCAN`, `SKEW_ADJUST`, `AUTO_SIZE_SCAN`, `CORNER_SCAN`, `EDGE_SCAN`, `ORIGINAL_SCAN` | `SKEW_ADJUST` läuft fehlerfrei, die Korrekturwirkung ist nicht gemessen ✅. `AUTO_SIZE_SCAN` ❓ |
 | `P=` | `1` | **`P=0` lieferte keine Daten**, obwohl das Papier durchlief ✅ (2×). `P=1` begrenzt die Blattzahl nicht |
-| `E=` | Bit 0: Doppeleinzugserkennung | Brothers Treiber setzt Bit 0, wenn die Erkennung aktiv ist 📖. `E=1` und `E=0` scannen fehlerfrei ✅, ausgelöst wurde die Erkennung noch nie ❓ |
+| `E=` | Bit 0: Doppeleinzugserkennung | Brothers Treiber setzt Bit 0, wenn die Erkennung aktiv ist 📖. `E=1` und `E=0` scannen fehlerfrei ✅. Ausgelöst meldet das Gerät `EA` im Datenstrom ✅ |
 | `G=`, `L=` | Hintergrundentfernung | Laut Tabelle für dieses Modell nicht unterstützt 📖 |
 
 Sensorbreite aus `I`: 212 mm, 2504 Pixel bei 300 dpi. Letter (216 mm) ist damit breiter als der Sensor. ✅
@@ -85,6 +85,7 @@ Datensätze, das erste Byte ist der Typ:
 | `C2` | kein Papier ✅ |
 | `C3` | Papierstau ✅ |
 | `C5` | Am Display steht eine Meldung an (z. B. nach einem Stau). `I` antwortet dann erst nach etwa 30 s, mit `C5` als Ergebnisbyte. Bestätigen am Gerät löst den Zustand ✅ |
+| `EA` | Doppeleinzug. Am Gerät gesehen (Duplex, mitten im 3. Blatt) ✅. Bedeutung aus Brothers Tabelle: `ConvertDeviceErrorToBSRSLT` macht daraus `0x50000093`, `CSdkError::GetErrorInformation` daraus `TWCC_PAPERDOUBLEFEED` 📖 |
 
 Kopf von Bilddaten und `82`: `Typ`, `u16 7`, `u16 Seite`, `u8 0x84`, `u32 Zeilen`. Bei Bilddaten folgt
 `u16 Länge` und die Daten. Alles little endian. ✅
@@ -132,5 +133,5 @@ Ausgelesen, indem Brothers Bibliothek unter Rosetta gegen das echte Gerät lief:
 - `AUTO_SIZE_SCAN` und die Datensätze `87`, `88`
 - Tatsächliche Wirkung von `SKEW_ADJUST` und der Doppeleinzugserkennung
 - Scan-Tasten am Gerät (Interrupt-Endpoint `86`)
-- Fehlercodes für offene Abdeckung und Doppeleinzug
+- Fehlercode für offene Abdeckung
 - Langpapier

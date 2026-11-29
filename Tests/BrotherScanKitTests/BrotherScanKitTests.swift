@@ -257,6 +257,21 @@ final class ScannerFlowTests: XCTestCase {
         }
     }
 
+    /// As seen on the device in duplex: sheet 3 front was finished, then the device reported 0xEA mid sheet.
+    func testMultifeedKeepsFinishedPagesAndNamesTheCause() throws {
+        let stream = block(page: 1, lines: 10, payload: jpegHeader(height: 3508)) + end(page: 1)
+            + block(page: 2, lines: 10, payload: [1, 2, 3]) + [0xEA]
+        let session = try ScannerSession(transport: FakeTransport(stream: stream))
+        var options = ScanOptions()
+        options.duplex = .longEdge
+        var pages: [Int] = []
+        XCTAssertThrowsError(try Scanner(session: session).scan(options: options) { pages.append($0.number) }) { error in
+            XCTAssertEqual(error as? ScannerError, .device(status: 0xEA, message: deviceStatusMessage(0xEA)))
+        }
+        XCTAssertEqual(pages, [1])
+        XCTAssertTrue(deviceStatusMessage(0xEA).hasPrefix("Doppeleinzug"))
+    }
+
     func testStaleSessionIsClosedAndReopened() throws {
         final class StaleOnce: FakeTransport {
             var requests: [UInt8] = []
